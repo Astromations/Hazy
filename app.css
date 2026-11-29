@@ -212,10 +212,6 @@ YOUR LIBRARY
   background: none !important;
 }
 
-.main-rootlist-wrapper {
-  --spice-rgb-shadow: !important;
-}
-
 .main-yourLibraryX-isScrolled {
   box-shadow: 0 8px 6px rgba(0, 0, 0, 0.3);
   transition: box-shadow 0.1s ease;
@@ -2149,7 +2145,6 @@ BLOOM LYRICS
 }
 
 .FUYNhisXTCmbzt9IDxnT {
-  --lyrics-color-background: !important;
   padding-top: 80px;
 }
 

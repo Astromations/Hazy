@@ -5,10 +5,6 @@ param (
 
 $PSMinVersion = 3
 
-if ($v) {
-  $version = $v
-}
-
 # Helper functions for pretty terminal output.
 function Write-Part ([string] $Text) {
   Write-Host $Text -NoNewline
@@ -23,7 +19,7 @@ function Write-Done {
   Write-Host "OK" -ForegroundColor "Green"
 }
 
-if ($PSVersionTable.PSVersion.Major -gt $PSMinVersion) {
+if ($PSVersionTable.PSVersion.Major -ge $PSMinVersion) {
   $ErrorActionPreference = "Stop"
 
   # Enable TLS 1.2 since it is required for connections to GitHub.
