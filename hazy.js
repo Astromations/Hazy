@@ -6,6 +6,15 @@
 
   const defImage = "https://i.imgur.com/Wl2D0h0.png";
   let startImage = localStorage.getItem("hazy:startupBg") || defImage;
+
+  // localStorage can contain malformed JSON (other extensions, manual edits).
+  function parseStored(key, fallback = null) {
+    try {
+      return JSON.parse(localStorage.getItem(key)) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  }
   const toggleInfo = [
     {
       id: "UseCustomBackground",
@@ -53,12 +62,12 @@
   (function sidebar() {
     if (localStorage.getItem("Hazy Sidebar Activated")) return;
     // Sidebar settings
-    const parsedObject = JSON.parse(
-      localStorage.getItem("spicetify-exp-features")
-    );
+    const parsedObject = parseStored("spicetify-exp-features");
+    if (!parsedObject || typeof parsedObject !== "object") return;
 
     // Variable if client needs to reload
     let reload = false;
+    let foundFeature = false;
 
     // Array of features
     const features = [
@@ -72,14 +81,19 @@
 
     for (const feature of features) {
       // Ignore if feature not present
-      if (!parsedObject?.[feature]) continue;
+      if (!parsedObject[feature]) continue;
+
+      foundFeature = true;
 
       // Change value if disabled
-      if (!parsedObject?.[feature]?.value) {
+      if (!parsedObject[feature].value) {
         parsedObject[feature].value = true;
         reload = true;
       }
     }
+
+    // Nothing to activate: leave the stored object and the marker untouched.
+    if (!foundFeature) return;
 
     localStorage.setItem(
       "spicetify-exp-features",
@@ -145,10 +159,16 @@
     return url;
   }
 
+  let songChangeRetry;
+  let songChangeRetries = 0;
+  let lyricsObserver;
+
   async function onSongChange() {
+    clearTimeout(songChangeRetry);
     fetchFadeTime();
 
     const album_uri = Spicetify?.Player?.data?.item?.metadata?.album_uri;
+    let metadataReady = true;
     if (album_uri !== undefined && !album_uri.includes("spotify:show")) {
       // Album
     } else if (Spicetify?.Player?.data?.item?.uri?.includes("spotify:episode")) {
@@ -159,9 +179,15 @@
       // Ad
       return;
     } else {
-      // When clicking a song from the homepage, songChange is fired with half empty metadata
-      setTimeout(onSongChange, 200);
+      // When clicking a song from the homepage, songChange is fired with half empty metadata.
+      // Retry a few times, but never indefinitely.
+      metadataReady = false;
+      if (songChangeRetries < 25) {
+        songChangeRetries++;
+        songChangeRetry = setTimeout(onSongChange, 200);
+      }
     }
+    if (metadataReady) songChangeRetries = 0;
 
     updateLyricsPageProperties();
 
@@ -173,36 +199,41 @@
       img.crossOrigin = "Anonymous";
 
       img.onload = function () {
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d");
-        canvas.width = img.width;
-        canvas.height = img.height;
-        ctx.drawImage(img, 0, 0);
+        try {
+          // Sampling a small canvas is enough for a dominant color and avoids
+          // allocating one object per pixel of a full-size album cover.
+          const size = 64;
+          const canvas = document.createElement("canvas");
+          const ctx = canvas.getContext("2d");
+          canvas.width = size;
+          canvas.height = size;
+          ctx.drawImage(img, 0, 0, size, size);
 
-        const imageData = ctx.getImageData(
-          0,
-          0,
-          canvas.width,
-          canvas.height
-        ).data;
+          const imageData = ctx.getImageData(0, 0, size, size).data;
 
-        const rgbList = [];
-        // Note that we are looping every 4 (red, green, blue and alpha)
-        for (let i = 0; i < imageData.length; i += 4)
-          rgbList.push({
-            r: imageData[i],
-            g: imageData[i + 1],
-            b: imageData[i + 2],
-          });
+          const rgbList = [];
+          // Note that we are looping every 4 (red, green, blue and alpha)
+          for (let i = 0; i < imageData.length; i += 4)
+            rgbList.push({
+              r: imageData[i],
+              g: imageData[i + 1],
+              b: imageData[i + 2],
+            });
 
-        // Attempt with filters
-        let hexColor = findColor(rgbList);
+          // Attempt with filters
+          let hexColor = findColor(rgbList);
 
-        // Retry without filters if no color is found
-        if (!hexColor) hexColor = findColor(rgbList, true);
+          // Retry without filters if no color is found
+          if (!hexColor) hexColor = findColor(rgbList, true);
 
-        setAccentColor(hexColor);
+          setAccentColor(hexColor);
+        } catch (error) {
+          // Tainted canvas or a missing 2D context: keep the previous accent.
+          console.debug("[Hazy] Could not read background colors:", error);
+        }
       };
+      img.onerror = () =>
+        console.debug("[Hazy] Could not load background image");
 
       img.src = getCurrentBackground(true);
     } else {
@@ -270,7 +301,7 @@
 
   function scrollToTop() {
     const element = document.querySelector(".main-entityHeader-container");
-    element.scrollIntoView({ behavior: "smooth", block: "start" });
+    element?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   document.addEventListener("click", (event) => {
@@ -313,19 +344,37 @@
 
   updateZoomVariable();
 
-  function waitForElement(elements, func, timeout = 100) {
+  function waitForElement(elements, func, timeout = 30000) {
     const queries = elements.map((element) => document.querySelector(element));
     if (queries.every((a) => a)) {
       func(queries);
     } else if (timeout > 0) {
-      setTimeout(waitForElement, 300, elements, func, timeout - 1);
+      setTimeout(waitForElement, 300, elements, func, timeout - 300);
     }
+  }
+
+  function versionAtLeast(version, minimum) {
+    const current = String(version)
+      .split(".")
+      .map((part) => Number.parseInt(part, 10) || 0);
+    const required = String(minimum)
+      .split(".")
+      .map((part) => Number.parseInt(part, 10) || 0);
+    for (let i = 0; i < Math.max(current.length, required.length); i++) {
+      const a = current[i] || 0;
+      const b = required[i] || 0;
+      if (a !== b) return a > b;
+    }
+    return true;
   }
 
   waitForElement(
     [".Root__globalNav"],
     (element) => {
-      const isCenteredGlobalNav = Spicetify.Platform.version >= "1.2.46.462";
+      const isCenteredGlobalNav = versionAtLeast(
+        Spicetify.Platform.version,
+        "1.2.46.462"
+      );
       let addedClass = "control-nav";
       if (element?.[0]?.classList.contains("Root__globalNav"))
         addedClass = isCenteredGlobalNav ? "global-nav-centered" : "global-nav";
@@ -399,19 +448,22 @@
       );
     }
 
-    function lyricsCallback(mutationsList, lyricsObserver) {
+    function lyricsCallback(mutationsList) {
       for (const mutation of mutationsList)
-        for (addedNode of mutation.addedNodes)
+        for (const addedNode of mutation.addedNodes)
           if (addedNode.classList?.contains("lyrics-lyricsContent-provider"))
             setLyricsPageProperties();
-      lyricsObserver.disconnect;
     }
 
     waitForElement(
       [".lyrics-lyricsContent-provider"],
       ([lyricsContentProvider]) => {
         setLyricsPageProperties();
-        const lyricsObserver = new MutationObserver(lyricsCallback);
+        // Reuse a single observer; creating one per song change leaked them.
+        if (!lyricsObserver) {
+          lyricsObserver = new MutationObserver(lyricsCallback);
+        }
+        lyricsObserver.disconnect();
         lyricsObserver.observe(lyricsContentProvider.parentElement, {
           childList: true,
         });
@@ -421,13 +473,11 @@
 
   function setFadeDirection(scrollNode) {
     let fadeDirection = "full";
-    if (scrollNode.scrollTop === 0) {
+    if (scrollNode.scrollTop <= 1) {
       fadeDirection = "bottom";
     } else if (
-      scrollNode.scrollHeight -
-        scrollNode.scrollTop -
-        scrollNode.clientHeight ===
-      0
+      scrollNode.scrollHeight - scrollNode.scrollTop - scrollNode.clientHeight <=
+      1
     ) {
       fadeDirection = "top";
     }
@@ -492,11 +542,12 @@
   }
 
   function loadToggles() {
-    toggles.UseCustomBackground = JSON.parse(
-      localStorage.getItem("UseCustomBackground")
+    toggles.UseCustomBackground = parseStored("UseCustomBackground", false);
+    toggles.UseCustomColor = parseStored("UseCustomColor", false);
+    toggles.HideNowPlayingSidebar = parseStored(
+      "HideNowPlayingSidebar",
+      false
     );
-    toggles.UseCustomColor = JSON.parse(localStorage.getItem("UseCustomColor"));
-    toggles.HideNowPlayingSidebar = JSON.parse(localStorage.getItem("HideNowPlayingSidebar"));
 
     if (toggles.HideNowPlayingSidebar) {
       document.body.classList.add("__hazy_hidenowplayingsidebar");
@@ -574,7 +625,7 @@
         .addEventListener("click", () =>
           toggleRow.querySelector(".toggle").classList.toggle("enabled")
         );
-      const isEnabled = JSON.parse(localStorage.getItem(id)) ?? defVal;
+      const isEnabled = parseStored(id, defVal);
       toggleRow.querySelector(".toggle").classList.toggle("enabled", isEnabled);
       content.append(toggleRow);
     }
@@ -592,20 +643,18 @@
           <p id="${id}-value" contenteditable="true" >${val}${end || "%"}</p>
         </div>
       </div>`;
-      slider.querySelector(`#${id}-value`).addEventListener("input", () => {
-        let content = slider.querySelector(`#${id}-value`).textContent.trim();
-        const number = Number.parseInt(content);
-        if (content.length > 3) {
-          // Truncate the content to 3 characters
-          content = slider.querySelector(`#${id}-value`).textContent =
-            content.slice(0, 3);
-        }
-        slider.querySelector(`#${id}-input`).value = number;
+      const valueElement = slider.querySelector(`#${id}-value`);
+      const rangeElement = slider.querySelector(`#${id}-input`);
+      valueElement.addEventListener("input", () => {
+        const number = Number.parseInt(valueElement.textContent, 10);
+        if (!Number.isNaN(number)) rangeElement.value = number;
       });
-      slider.querySelector(`#${id}-input`).addEventListener("input", () => {
-        slider.querySelector(`#${id}-value`).textContent = `${
-          slider.querySelector(`#${id}-input`).value
-        }${opt.end || "%"}`;
+      // The field shows the unit suffix; restore it after editing.
+      valueElement.addEventListener("blur", () => {
+        valueElement.textContent = `${rangeElement.value}${end || "%"}`;
+      });
+      rangeElement.addEventListener("input", () => {
+        valueElement.textContent = `${rangeElement.value}${end || "%"}`;
       });
       content.append(slider);
     }
@@ -652,7 +701,7 @@
     sliders.forEach(createSlider);
     loadSliders();
 
-    img = content.querySelector("img");
+    const img = content.querySelector("img");
     img.src = localStorage.getItem("hazy:startupBg") || defImage;
 
     srcInput.addEventListener("input", () => {
@@ -685,19 +734,10 @@
     saveButton.id = "home-save";
     saveButton.innerHTML = "Apply";
 
-    saveButton.onclick = async () => {
-      // Check if image background is valid
-      let invalidImage = false;
-      try {
-        await fetch(srcInput.value, {
-          "mode": "no-cors"
-        });
-      }
-      catch (error) {
-        invalidImage = true;
-      }
-
-      if (!srcInput.value || !URL.canParse(srcInput.value) || invalidImage) {
+    saveButton.onclick = () => {
+      // Validate the URL itself; a no-cors fetch cannot tell a 404 from a
+      // valid image and made every setting unsavable when the host was down.
+      if (!srcInput.value || !URL.canParse(srcInput.value)) {
         saveButton.innerHTML = "Invalid image";
         saveButton.classList.add("applyfailed");
         saveButton.disabled = true;
@@ -725,7 +765,13 @@
 
       // Update changed bg image
       startImage = srcInput.value || content.querySelector("img").src;
-      localStorage.setItem("hazy:startupBg", startImage);
+      try {
+        localStorage.setItem("hazy:startupBg", startImage);
+      } catch {
+        // Quota exceeded: keep the background for this session, but do not
+        // let it block the rest of the settings from saving.
+        Spicetify.showNotification?.("Background image is too large to save");
+      }
 
       // Save the selected custom color (added by lily)
       localStorage.setItem(

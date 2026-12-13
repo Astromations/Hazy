@@ -14,9 +14,9 @@ mkdir -p "${theme_dir}/Hazy"
 
 # Download latest tagged files into correct director
 echo "Downloading Hazy..."
-curl --silent --output "${theme_dir}/Hazy/color.ini" "${theme_url}/color.ini"
-curl --silent --output "${theme_dir}/Hazy/user.css" "${theme_url}/user.css"
-curl --silent --output "${theme_dir}/Hazy/theme.js" "${theme_url}/theme.js"
+curl --silent --fail --output "${theme_dir}/Hazy/color.ini" "${theme_url}/color.ini"
+curl --silent --fail --output "${theme_dir}/Hazy/user.css" "${theme_url}/user.css"
+curl --silent --fail --output "${theme_dir}/Hazy/theme.js" "${theme_url}/theme.js"
 echo "Done"
 
 # Apply theme
