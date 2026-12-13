@@ -144,6 +144,16 @@ html:not(.spotify__container--is-desktop.fullscreen)
   top: 0;
 }
 
+/* Disable ::after when Root__cinema-view--controls-hidden is active */
+html:not(.spotify__container--is-desktop.fullscreen):has(.Root__cinema-view--controls-hidden)
+  body.windows:not(.video-full-window)::after,
+html:not(.spotify__container--is-desktop.fullscreen):has(.Root__cinema-view--controls-hidden)
+  body.global-nav-centered.windows:not(.video-full-window)::after {
+  content: none;
+  width: 0;
+  height: 0;
+}
+
 /* Hide empty window controls from DOM to fix spacing */
 .OPsY6bKl1_FfA8jFpq1V:empty {
   display: none;
@@ -210,6 +220,10 @@ YOUR LIBRARY
   --background-highlight: rgba(255, 255, 255, 0.05) !important;
   --background-press: rgba(255, 255, 255, 0.05);
   background: none !important;
+}
+
+.main-yourLibraryX-libraryContainer div{
+  box-shadow: none !important
 }
 
 .main-yourLibraryX-isScrolled {
@@ -478,11 +492,19 @@ NOW PLAYING BAR
 SIDEBAR
 ------*/
 
-.Root__right-sidebar [fade="top"] {
+.Root__top-container  {
+  background-color: transparent
+}
+
+[data-npv-root="true"]:has(> .main-nowPlayingView-mainContainerV2)::after {
+  display: none
+}
+
+.main-actionBar-ActionBarContainer div [fade="top"] {
   mask-image: linear-gradient(transparent 0%, rgba(0, 0, 0, 1) 20%);
 }
 
-.Root__right-sidebar [fade="full"] {
+.main-actionBar-ActionBarContainer  [fade="full"] {
   mask-image: linear-gradient(
     transparent 0%,
     rgba(0, 0, 0, 1) 12%,
@@ -563,6 +585,7 @@ SIDEBAR
   border-radius: var(--button-border);
   padding: 16px;
   box-shadow: 0px 2px 10px 2px rgb(0 0 0 / 10%);
+  --lyrics-color-background: var(--backdrop) !important
 }
 
 /* Hide "up next" DJ X tinted background in sidebar */
@@ -627,8 +650,12 @@ SIDEBAR
   ) !important;
 }
 
-.main-nowPlayingView-aboutArtistV2Button {
+.main-nowPlayingView-aboutArtistV2Button, .main-nowPlayingView-aboutArtist {
   background: none;
+}
+
+.main-nowPlayingView-aboutArtist > div {
+  background: none
 }
 
 .main-nowPlayingView-aboutArtistButton:hover {
@@ -2064,6 +2091,14 @@ BLOOM LYRICS
   --lyrics-text-direction: left;
 }
 
+[data-cinema-npv-postEnter] :is(.Root__right-sidebar , .Root__globalNav) {
+  opacity: 0 !important
+}
+
+.Root__cinema-view div:before {
+  opacity: 0 !important
+}
+
 .Root__lyrics-cinema {
   grid-area: main-view;
 }
@@ -2072,11 +2107,15 @@ BLOOM LYRICS
   visibility: hidden !important;
 }
 
-.lyrics-lyrics-container {
+.Root__cinema-view *, .lyrics-lyrics-container {
   --lyrics-color-active: rgb(255, 255, 255) !important;
   --lyrics-color-inactive: rgba(255, 255, 255, 0.35) !important;
   --lyrics-color-passed: rgba(255, 255, 255, 0.8) !important;
   --lyrics-color-messaging: rgba(255, 255, 255, 0.45) !important;
+
+  --cinema-mode-bg-color-from: transparent !important;
+  --cinema-mode-bg-color-to: transparent !important;
+  --lyrics-color-background: transparent !important;
 }
 
 .lyrics-lyricsContent-lyric {
